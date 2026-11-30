@@ -30,20 +30,39 @@ class KeyHelper(val session: AdbSession, private val dex: ByteArray) : AutoClose
      */
     suspend fun press(code: Int): Boolean? = send("$code")
 
-    /** Types [text], already checked with [Remote.typeable]; answers like [press]. */
+    /** Types [text], already checked with [Remote.sendable]; answers like [press]. */
     suspend fun type(text: String): Boolean? = send("t$text")
 
-    /** Pastes unicode/emoji [text] by setting the TV clipboard and triggering KEYCODE_PASTE. */
-    suspend fun pasteClipboard(text: String): Boolean? = send("c$text")
-
-    /** Injects mouse motion event (0=ACTION_DOWN, 1=ACTION_UP, 2=ACTION_MOVE). */
-    suspend fun mouse(action: Int, x: Float, y: Float): Boolean? = send("m $action $x $y")
-
-    /** Injects mouse wheel scroll event. */
-    suspend fun scroll(x: Float, y: Float, scrollVal: Float): Boolean? = send("s $x $y $scrollVal")
+    /**
+     * Moves the media volume [delta] steps in one set, or by one Volume key where a set can't move
+     * it (already at the end, or volume held at full: a fixed output or HDMI-CEC). False when the
+     * helper couldn't read or set the volume at all, and the keys should go instead.
+     */
+    suspend fun volume(delta: Int): Boolean? = send("v$delta")
 
     /** Turns the TV's picture off or on; the TV stays awake and connected. Answers like [press]. */
     suspend fun screen(on: Boolean): Boolean? = send(if (on) "p2" else "p0")
+
+    /** Whether the TV lets the shell add a virtual mouse or gamepad (`/dev/uhid`). Answers like [press]. */
+    suspend fun uhid(): Boolean? = send("u")
+
+    /** Adds [device] to the TV, replacing one of its kind, or takes both away when null. */
+    suspend fun hid(device: HidDevice?): Boolean? = send(
+        when (device) {
+            HidDevice.MOUSE -> "hm"
+            HidDevice.GAMEPAD -> "hg"
+            null -> "h-"
+        },
+    )
+
+    /** Moves the virtual mouse by [dx], [dy] with [buttons] held and [wheel] notches. False without the mouse. */
+    suspend fun mouse(dx: Int, dy: Int, buttons: Int, wheel: Int): Boolean? = send("m$dx $dy $buttons $wheel")
+
+    /** Sets the virtual gamepad to [pad]. False without the gamepad. */
+    suspend fun gamepad(pad: GamepadReport): Boolean? = send("g${pad.buttons} ${pad.hat} ${pad.x} ${pad.y}")
+
+    /** Presses ([down]) or lets go of gamepad key [code], injected as from a gamepad; for a TV with no virtual one. */
+    suspend fun gamepadKey(code: Int, down: Boolean): Boolean? = send("b${if (down) 1 else 0} $code")
 
     private suspend fun send(line: String): Boolean? = lock.withLock {
         if (failed) return null
@@ -69,8 +88,13 @@ class KeyHelper(val session: AdbSession, private val dex: ByteArray) : AutoClose
         when (answer) {
             "1" -> true
             "0" -> false
+            null -> {
+                // Timed out: the key may still land, so sending it again could press it twice.
+                drop()
+                failed = true
+                false
+            }
             else -> {
-                // Garbage or an EOF answers null and drops the pipe; the caller falls back to `input keyevent`.
                 drop()
                 failed = true
                 null

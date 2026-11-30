@@ -54,6 +54,15 @@ data class TvTheme(
     val appLibraryPill: Boolean = true,
     val tileMenu: Boolean = true,
     val isOledOptimized: Boolean = false,
+    val showGreeting: Boolean = true,
+    val headerWhite: Boolean = false,
+    val dockTitle: Boolean = true,
+    val dockBand: Boolean? = null,
+    val ambientGlow: Boolean = !isOledOptimized,
+    val clockGlow: Boolean = !isOledOptimized,
+    val fadeRows: Boolean = false,
+    val focusOvershoot: Boolean = !isOledOptimized,
+    val idleClockMinutes: Int? = null,
 ) {
     /**
      * Serializes this theme into valid `config.json` read by CleanYourTV `Config.java` / `ThemeProvider.java`.
@@ -67,6 +76,7 @@ data class TvTheme(
             TvDockStyle.FLOATING_PILL -> "halo"
             else -> "glass"
         }
+        val effectiveDockBand = dockBand ?: (dockStyle != TvDockStyle.OLED_MINIMAL)
         return JSONObject().apply {
             put("background_color", bgHex)
             put("accent_color", accentHex)
@@ -75,14 +85,14 @@ data class TvTheme(
             put("columns", columns.coerceIn(1, 8))
             put("rows_below_dock", rowsBelowDock.coerceIn(0, 3))
             put("dock_row", true)
-            put("dock_title", true)
+            put("dock_title", dockTitle)
             put("dock_glass", dockStyle == TvDockStyle.GLASS_FROST || dockStyle == TvDockStyle.FLOATING_PILL)
-            put("dock_band", dockStyle != TvDockStyle.OLED_MINIMAL)
+            put("dock_band", effectiveDockBand)
             put("dock_even_padding", dockStyle == TvDockStyle.FLOATING_PILL)
             put("dock_opacity", opacityPct)
             put("cinematic_home", !isOledOptimized && dockStyle == TvDockStyle.GLASS_FROST)
-            put("ambient_glow", !isOledOptimized)
-            put("app_glow", dockStyle == TvDockStyle.MODERN_OUTLINE)
+            put("ambient_glow", ambientGlow)
+            put("app_glow", dockStyle == TvDockStyle.MODERN_OUTLINE || glassStyle == "halo")
             put("glow_style", if (dockStyle == TvDockStyle.FLOATING_PILL) "horizon" else "radial")
             put("glass_style", glassStyle)
             put("icon_only_buttons", true)
@@ -91,11 +101,14 @@ data class TvTheme(
             put("app_library", appLibraryPill)
             put("tile_menu", tileMenu)
             put("clock_format", clockStyle.configValue)
-            put("home_idle_clock_minutes", clockStyle.idleClockMinutes)
+            put("home_idle_clock_minutes", idleClockMinutes ?: clockStyle.idleClockMinutes)
             put("animations", true)
-            put("focus_overshoot", !isOledOptimized)
+            put("focus_overshoot", focusOvershoot)
             put("reduced_motion", false)
-            put("show_greeting", true)
+            put("show_greeting", showGreeting)
+            put("header_white", headerWhite)
+            put("clock_glow", clockGlow)
+            put("fade_rows", fadeRows)
         }.toString(2)
     }
 
@@ -216,6 +229,66 @@ data class TvTheme(
                 columns = 5,
                 rowsBelowDock = 1,
                 skyIntensity = 75,
+            ),
+            TvTheme(
+                id = "onyx",
+                name = "Onyx Dark",
+                subtitle = "CleanYourTV v3.6 Preset",
+                description = "Deep #0E0F12 OLED dark canvas with floating 5-column rim-focus tiles, no greeting, and App Library.",
+                primaryAccent = Color(0xFF9FB4C7),
+                secondaryAccent = Color(0xFF475569),
+                backgroundColor = Color(0xFF0E0F12),
+                gradientColors = listOf(Color(0xFF0E0F12), Color(0xFF151820), Color(0xFF0E0F12)),
+                dockStyle = TvDockStyle.MODERN_OUTLINE,
+                dockOpacity = 0.85f,
+                columns = 5,
+                rowsBelowDock = 1,
+                showGreeting = false,
+                dockTitle = false,
+                dockBand = false,
+                ambientGlow = false,
+                clockGlow = false,
+                focusOvershoot = false,
+            ),
+            TvTheme(
+                id = "orba",
+                name = "Orba Horizon",
+                subtitle = "CleanYourTV v3.6 Halo",
+                description = "Midnight-blue canvas with cyan-to-violet light halo focus, faded grid rows, and 10-minute idle clock.",
+                primaryAccent = Color(0xFF22D3EE),
+                secondaryAccent = Color(0xFF8B5CF6),
+                backgroundColor = Color(0xFF070B18),
+                gradientColors = listOf(Color(0xFF070B18), Color(0xFF132248), Color(0xFF1E1B4B)),
+                dockStyle = TvDockStyle.FLOATING_PILL,
+                dockOpacity = 0.80f,
+                columns = 5,
+                rowsBelowDock = 1,
+                showGreeting = false,
+                dockTitle = false,
+                dockBand = false,
+                fadeRows = true,
+                focusOvershoot = false,
+                idleClockMinutes = 10,
+            ),
+            TvTheme(
+                id = "minimal",
+                name = "Minimal Graphite",
+                subtitle = "CleanYourTV v3.6 Quiet",
+                description = "Flat dark graphite canvas with floating tiles, crisp full-white header date, and calm glide without overshoot.",
+                primaryAccent = Color(0xFFD6DAE2),
+                secondaryAccent = Color(0xFF6B7280),
+                backgroundColor = Color(0xFF16181D),
+                gradientColors = listOf(Color(0xFF16181D), Color(0xFF1E2229), Color(0xFF16181D)),
+                dockStyle = TvDockStyle.GLASS_FROST,
+                dockOpacity = 0.80f,
+                columns = 5,
+                rowsBelowDock = 1,
+                showGreeting = false,
+                headerWhite = true,
+                dockTitle = false,
+                dockBand = false,
+                ambientGlow = false,
+                focusOvershoot = false,
             ),
         )
     }

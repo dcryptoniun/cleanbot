@@ -1,5 +1,7 @@
 ﻿package com.gerstudio.cleanbot.ui.screens.settings
 
+import com.gerstudio.cleanbot.BuildConfig
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -487,7 +489,7 @@ fun CleanBotSettingsScreen(
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "cLeanBot v1.3.1",
+                    text = "cLeanBot v${BuildConfig.VERSION_NAME}",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold
                 )

@@ -2,10 +2,17 @@
 
 package com.gerstudio.cleanbot.ui
 
+import android.os.SystemClock
+import android.view.accessibility.AccessibilityManager
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.InteractionSource
@@ -15,68 +22,80 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularWavyProgressIndicator
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import com.gerstudio.cleanbot.ui.screens.remote.VirtualTrackpad
-import com.gerstudio.cleanbot.ui.screens.remote.UnicodeKeyboardBar
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LoadingIndicator
-import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PlainTooltip
+import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TooltipAnchorPosition
 import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.material3.ripple
-import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -93,21 +112,37 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -115,63 +150,38 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.coerceIn
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.zIndex
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.border
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.platform.LocalDensity
-import com.gerstudio.cleanbot.data.Png
-import com.gerstudio.cleanbot.data.SharedLists
-import com.gerstudio.cleanbot.data.RemoteButtons
-import com.gerstudio.cleanbot.data.StreamingService
-import com.gerstudio.cleanbot.adb.RemoteKey
-import com.gerstudio.cleanbot.data.AppInfo
-import com.gerstudio.cleanbot.data.DeviceState
-import com.gerstudio.cleanbot.data.Dock
-import com.gerstudio.cleanbot.data.Docked
-import kotlin.math.roundToInt
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
-import com.gerstudio.cleanbot.data.Device
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.layout.WindowInsetsRulers
-import androidx.compose.foundation.layout.fitInside
-import androidx.compose.foundation.layout.statusBarsPadding
-import com.gerstudio.cleanbot.ui.theme.CleanBotPalette
-import com.gerstudio.cleanbot.ui.theme.LocalHapticsEnabled
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.gerstudio.cleanbot.R
+import com.gerstudio.cleanbot.adb.GamepadReport
+import com.gerstudio.cleanbot.adb.HidDevice
+import com.gerstudio.cleanbot.adb.RemoteKey
+import com.gerstudio.cleanbot.data.AppInfo
+import com.gerstudio.cleanbot.data.Device
+import com.gerstudio.cleanbot.data.DeviceState
+import com.gerstudio.cleanbot.data.Dock
+import com.gerstudio.cleanbot.data.Docked
+import com.gerstudio.cleanbot.data.Png
+import com.gerstudio.cleanbot.data.RemoteButtons
+import com.gerstudio.cleanbot.data.RemotePad
+import com.gerstudio.cleanbot.data.SharedLists
+import com.gerstudio.cleanbot.data.StreamingService
 import com.gerstudio.cleanbot.data.UiText
 import com.gerstudio.cleanbot.data.resolve
+import com.gerstudio.cleanbot.ui.theme.CleanBotPalette
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 data class RemoteActions(
     /** Suspends until the TV answers, so a held key never queues up presses. False when it didn't take the key. */
@@ -190,10 +200,24 @@ data class RemoteActions(
     val screenOff: (Boolean) -> Unit = {},
     /** The first-visit tip on Screen off was shown. */
     val screenOffTipSeen: () -> Unit = {},
-    val mouse: (Float, Float) -> Unit = { _, _ -> },
-    val click: (Float, Float) -> Unit = { _, _ -> },
-    val scroll: (Float) -> Unit = {},
-    val pasteClipboard: (String) -> Unit = {},
+    /** The first-visit tip on the mode button was tapped away. */
+    val modeTipSeen: () -> Unit = {},
+    /** Read whether the TV's volume is fixed over HDMI, into [UiState.volumeFixed]. */
+    val checkVolume: () -> Unit = {},
+    /** What goes in the D-pad's place, kept for this phone. */
+    val pad: (RemotePad) -> Unit = {},
+    /** The game controller's ✕: back to the Remote. */
+    val closeController: () -> Unit = {},
+    /** Ask whether the TV allows a virtual mouse and gamepad, into [UiState.uhid]. */
+    val checkUhid: () -> Unit = {},
+    /** Adds the virtual mouse or gamepad to the TV, or takes it away with null. */
+    val hid: (HidDevice?) -> Unit = {},
+    /** Moves the TV's pointer by dx, dy with buttons held and wheel notches; false when the TV didn't take it. */
+    val mouse: suspend (Int, Int, Int, Int) -> Boolean = { _, _, _, _ -> true },
+    /** Sets the virtual gamepad. */
+    val gamepad: suspend (GamepadReport) -> Boolean = { true },
+    /** A gamepad key down (true) or up, on a TV without the virtual gamepad. */
+    val gamepadKey: suspend (Int, Boolean) -> Boolean = { _, _ -> true },
 )
 
 /** A held key repeats after this, then every [REPEAT_EVERY_MS], or slower if the TV is slower. */
@@ -228,9 +252,11 @@ private val DPAD_MAX = 272.dp
 /** Shorter than this, mute and volume move beside the D-pad, into room it leaves empty, instead of a row under it. */
 private const val SHORT_PHONE_DP = 760
 
+private val PageMargin = 16.dp
+
 /**
- * The remote, as a sheet over the TV's page with the ⋮ sheet's header. It never scrolls, which would
- * fight the drag that closes it: the D-pad takes the height that's left, so a short phone, large text
+ * The remote, either embedded as the Remote tab ([embedded] = true) or as a bottom sheet over the TV's page.
+ * It never scrolls: the D-pad/touchpad/pointer takes the height that's left, so a short phone, large text,
  * or the keyboard shrink it instead of pushing the buttons off-screen.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -247,6 +273,11 @@ fun RemoteScreen(
     val screenOff = device.id in state.screenOff
     // Android 14 moved the call that turns the picture off out of the shell's reach.
     val screenControl = (device.android?.substringBefore('.')?.toIntOrNull() ?: 0) < 14 || screenOff
+    // A box on HDMI with its volume fixed ignores mute and volume: they gray out, with the reason under them.
+    LaunchedEffect(device.id, live) { if (live) { actions.checkVolume(); actions.checkUhid() } }
+    val volumeFixed = live && device.id in state.volumeFixed
+    val volume = live && !volumeFixed
+    val volumeAlpha = if (volumeFixed) Modifier.alpha(0.38f) else Modifier
     var confirmReboot by rememberSaveable { mutableStateOf(false) }
     if (confirmReboot) RebootDialog(onRestart = { confirmReboot = false; actions.reboot() }, onDismiss = { confirmReboot = false })
     // Hide keeps a restart in the header; the dialog comes back when the wait moves on, or on a tap there.
@@ -262,8 +293,6 @@ fun RemoteScreen(
     }
     // Set once the D-pad hits its floor, and cleared once there's room for the hint again.
     var tight by remember { mutableStateOf(false) }
-    // While typing, the keyboard needs the room: volume, the hint and the buttons step aside for the D-pad,
-    // and back, home and menu shrink.
     val typing = WindowInsets.isImeVisible
     // The text box in window coordinates, so a tap on it (or its ⌫ and Send) keeps the keyboard up.
     var field by remember { mutableStateOf(Rect.Zero) }
@@ -272,28 +301,49 @@ fun RemoteScreen(
     val short = LocalConfiguration.current.screenHeightDp < SHORT_PHONE_DP
     val cap = RemoteButtons.cap(LocalConfiguration.current.screenWidthDp)
     var editing by rememberSaveable { mutableStateOf(false) }
-    var trackpadMode by rememberSaveable { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
+    var picking by rememberSaveable { mutableStateOf(false) }
+    // The text box shows only once the keyboard key opens it, and goes again with the phone's keyboard.
+    var keyboard by rememberSaveable { mutableStateOf(false) }
+    var keyboardShown by remember { mutableStateOf(false) }
+    LaunchedEffect(typing) {
+        if (typing) keyboardShown = true
+        else if (keyboardShown) { keyboardShown = false; keyboard = false }
+    }
+    // A swipe pad can't be explored by touch, so TalkBack always gets the D-pad.
+    val talkBack = talkBackOn()
+    // Null until asked; a TV that refused gets the D-pad in Pointer's place.
+    val uhid = state.uhid[device.id]
+    val pad = when {
+        talkBack -> RemotePad.DPAD
+        state.pad == RemotePad.POINTER && uhid == false -> RemotePad.DPAD
+        else -> state.pad
+    }
+    if (pad == RemotePad.CONTROLLER) {
+        GameController(name(device), live, uhid == true, uhid != false, state.keyHaptics, actions)
+        return
+    }
     if (editing) ButtonsSheet(state.device.dock, state.device.apps, cap, actions.setDock, onDismiss = { editing = false })
+    val services = SharedLists.state.collectAsState().value.streaming
+    val streamingApps = remember(state.device.apps, services) { RemoteButtons.streamingApps(state.device.apps, services) }
+    if (picking) OpenAppSheet(name(device), streamingApps, services, onOpen = { picking = false; actions.launch(Docked(it.packageName, it.label)) }, onDismiss = { picking = false })
 
-    val sheetContent: @Composable () -> Unit = {
-        // The sheet is its own window, so the text box's focus lives here, not in the screen's.
+    val content: @Composable () -> Unit = {
         val focus = LocalFocusManager.current
         // A tap on empty space puts the keyboard away once the finger lifts. Keys and buttons consume
         // their lift, so the D-pad can move through results with the keyboard still up. Never consumed here.
         Box(
             Modifier.fillMaxSize()
-                .background(CleanBotPalette.DesertSand)
-                .then(if (!embedded) Modifier.statusBarsPadding() else Modifier)
-                .fitInside(WindowInsetsRulers.Ime.current)
                 .onGloballyPositioned { origin = it.positionInWindow() }
                 .pointerInput(typing) {
                     if (!typing) return@pointerInput
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                         if (field.contains(origin + down.position)) return@awaitEachGesture
-                        // Null when something else took the lift (a key, a button, a drag of the sheet): leave the keyboard be.
-                        if (waitForUpOrCancellation(PointerEventPass.Final) != null) focus.clearFocus()
+                        while (true) {
+                            val change = awaitPointerEvent(PointerEventPass.Final).changes.firstOrNull { it.id == down.id } ?: continue
+                            if (change.isConsumed) break
+                            if (change.changedToUp()) { focus.clearFocus(); break }
+                        }
                     }
                 },
         ) {
@@ -302,123 +352,115 @@ fun RemoteScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 RemoteHeader(state, device, restart, screenOff, onRestartTap = { hidden = null }) {
-                    HeaderMenu(screenControl, screenOff, live, showTip = state.screenOffTip, actions, onRestart = { confirmReboot = true }, onButtons = { editing = true })
+                    // The mode button, left out while TalkBack keeps the D-pad. Its tip comes first, then Screen off's.
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (!talkBack) ModeButton(pad, pointer = uhid != false, onPick = actions.pad, tip = state.modeTip, onTipSeen = actions.modeTipSeen)
+                        HeaderMenu(screenControl, screenOff, live, showTip = state.screenOffTip && (talkBack || !state.modeTip), actions, onRestart = { confirmReboot = true }, onButtons = { editing = true })
+                    }
                 }
-                Row(
-                    modifier = Modifier.padding(vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    FilterChip(
-                        selected = !trackpadMode,
-                        onClick = { trackpadMode = false },
-                        label = { Text("D-Pad") }
-                    )
-                    FilterChip(
-                        selected = trackpadMode,
-                        onClick = { trackpadMode = true },
-                        label = { Text("Trackpad") }
-                    )
-                }
-                CompositionLocalProvider(LocalKeyHaptics provides (state.keyHaptics && LocalHapticsEnabled.current)) { Column(
-                    Modifier.weight(1f).alpha(if (live) 1f else 0.38f),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    if (trackpadMode) {
-                        Box(Modifier.weight(1f).fillMaxWidth()) {
-                            VirtualTrackpad(
-                                onMouseMove = actions.mouse,
-                                onMouseClick = actions.click,
-                                onMouseScroll = actions.scroll,
-                                onBackClick = { scope.launch { actions.press(RemoteKey.BACK) } }
-                            )
-                        }
-                    } else {
+                CompositionLocalProvider(LocalKeyHaptics provides state.keyHaptics) {
+                    Column(
+                        Modifier.weight(1f).alpha(if (live) 1f else 0.38f),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
                         Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            if (short) RoundKey(RemoteKey.MUTE, stringResource(R.string.remote_mute), live, actions.press, size = 56.dp) { Icon(RemoteIcons.VolumeOff, null) }
+                            // Mute over the keyboard key, matching the rocker on the other side.
+                            if (short) Column(Modifier.width(56.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                                RoundKey(RemoteKey.MUTE, stringResource(R.string.remote_mute), volume, actions.press, volumeAlpha, size = 56.dp) { Icon(RemoteIcons.VolumeOff, null) }
+                                KeyboardKey(live, size = 56.dp) { keyboard = true }
+                            }
                             BoxWithConstraints(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
                                 val room = minOf(maxWidth, maxHeight)
                                 val cramped = room < DPAD_MIN
                                 val hintFits = room >= DPAD_MIN + 24.dp
                                 LaunchedEffect(cramped, hintFits) { if (cramped) tight = true else if (hintFits) tight = false }
-                                DPad(live, actions.press, (room - 24.dp).coerceIn(DPAD_MIN, DPAD_MAX).coerceAtMost(room))
+                                when (pad) {
+                                    RemotePad.TOUCHPAD -> Touchpad(live, actions.press, Modifier.fillMaxSize().padding(vertical = 12.dp))
+                                    RemotePad.POINTER -> Pointer(live, actions.hid, actions.mouse, Modifier.fillMaxSize().padding(vertical = 12.dp))
+                                    else -> DPad(live, actions.press, (room - 24.dp).coerceIn(DPAD_MIN, DPAD_MAX).coerceAtMost(room))
+                                }
                             }
-                            if (short) Column(Modifier.width(56.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            // Up above down, like the rocker on the side of a real remote.
+                            if (short) Column(Modifier.width(56.dp).then(volumeAlpha), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 val (outer, inner) = 28.dp to 4.dp
                                 val tall = Modifier.fillMaxWidth().height(72.dp)
                                 KeySurface(
-                                    RemoteKey.VOLUME_UP, stringResource(R.string.remote_volume_up), live, actions.press, RoundedCornerShape(outer, outer, inner, inner),
+                                    RemoteKey.VOLUME_UP, stringResource(R.string.remote_volume_up), volume, actions.press, RoundedCornerShape(outer, outer, inner, inner),
                                     MaterialTheme.colorScheme.secondaryContainer, tall,
                                 ) { Icon(RemoteIcons.VolumeUp, null) }
                                 KeySurface(
-                                    RemoteKey.VOLUME_DOWN, stringResource(R.string.remote_volume_down), live, actions.press, RoundedCornerShape(inner, inner, outer, outer),
+                                    RemoteKey.VOLUME_DOWN, stringResource(R.string.remote_volume_down), volume, actions.press, RoundedCornerShape(inner, inner, outer, outer),
                                     MaterialTheme.colorScheme.secondaryContainer, tall,
                                 ) { Icon(RemoteIcons.VolumeDown, null) }
                             }
                         }
-                    }
-                    // While typing these shrink so the D-pad keeps its room; 48 dp is still a full touch target.
-                    val side = if (typing) 48.dp else 64.dp
-                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        RoundKey(RemoteKey.BACK, stringResource(R.string.remote_back), live, actions.press, Modifier.align(Alignment.CenterStart), size = side) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) }
-                        RoundKey(RemoteKey.HOME, stringResource(R.string.remote_home), live, actions.press, size = if (typing) 56.dp else 80.dp) {
-                            Icon(Icons.Outlined.Home, null, Modifier.size(if (typing) 24.dp else 32.dp))
+                        // While typing these shrink so the D-pad keeps its room; 48 dp is still a full touch target.
+                        val side = if (typing) 48.dp else 64.dp
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            RoundKey(RemoteKey.BACK, stringResource(R.string.remote_back), live, actions.press, Modifier.align(Alignment.CenterStart), size = side) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) }
+                            RoundKey(RemoteKey.HOME, stringResource(R.string.remote_home), live, actions.press, size = if (typing) 56.dp else 80.dp) {
+                                Icon(Icons.Outlined.Home, null, Modifier.size(if (typing) 24.dp else 32.dp))
+                            }
+                            RoundKey(RemoteKey.MENU, stringResource(R.string.remote_menu), live, actions.press, Modifier.align(Alignment.CenterEnd), size = side) { Icon(Icons.Default.Menu, null) }
                         }
-                        RoundKey(RemoteKey.MENU, stringResource(R.string.remote_menu), live, actions.press, Modifier.align(Alignment.CenterEnd), size = side) { Icon(Icons.Default.Menu, null) }
-                    }
-                    if (!typing && !short) {
-                    Spacer(Modifier.height(rowGap))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        RoundKey(RemoteKey.MUTE, stringResource(R.string.remote_mute), live, actions.press) { Icon(RemoteIcons.VolumeOff, null) }
-                        // One split pill: two halves of the same key, so the gap stays narrow.
-                        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            val (outer, inner) = 32.dp to 4.dp
-                            KeySurface(
-                                RemoteKey.VOLUME_DOWN, stringResource(R.string.remote_volume_down), live, actions.press, RoundedCornerShape(outer, inner, inner, outer),
-                                MaterialTheme.colorScheme.secondaryContainer, Modifier.weight(1f).height(64.dp),
-                            ) { Icon(RemoteIcons.VolumeDown, null) }
-                            KeySurface(
-                                RemoteKey.VOLUME_UP, stringResource(R.string.remote_volume_up), live, actions.press, RoundedCornerShape(inner, outer, outer, inner),
-                                MaterialTheme.colorScheme.secondaryContainer, Modifier.weight(1f).height(64.dp),
-                            ) { Icon(RemoteIcons.VolumeUp, null) }
+                        if (volumeFixed && short && !typing) VolumeFixedLine()
+                        if (!typing && !short) {
+                            Spacer(Modifier.height(rowGap))
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                RoundKey(RemoteKey.MUTE, stringResource(R.string.remote_mute), volume, actions.press, volumeAlpha) { Icon(RemoteIcons.VolumeOff, null) }
+                                // One split pill: two halves of the same key, so the gap stays narrow.
+                                Row(Modifier.weight(1f).then(volumeAlpha), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    val (outer, inner) = 32.dp to 4.dp
+                                    KeySurface(
+                                        RemoteKey.VOLUME_DOWN, stringResource(R.string.remote_volume_down), volume, actions.press, RoundedCornerShape(outer, inner, inner, outer),
+                                        MaterialTheme.colorScheme.secondaryContainer, Modifier.weight(1f).height(64.dp),
+                                    ) { Icon(RemoteIcons.VolumeDown, null) }
+                                    KeySurface(
+                                        RemoteKey.VOLUME_UP, stringResource(R.string.remote_volume_up), volume, actions.press, RoundedCornerShape(inner, outer, outer, inner),
+                                        MaterialTheme.colorScheme.secondaryContainer, Modifier.weight(1f).height(64.dp),
+                                    ) { Icon(RemoteIcons.VolumeUp, null) }
+                                }
+                                KeyboardKey(live) { keyboard = true }
+                            }
+                            if (volumeFixed) VolumeFixedLine()
+                        }
+                        if (keyboard) {
+                            Spacer(Modifier.height(rowGap))
+                            Keyboard(
+                                live, actions.type, actions.press, hint = !tight, onClose = { keyboard = false },
+                                modifier = Modifier.onGloballyPositioned { field = it.boundsInWindow() },
+                            )
+                            DisposableEffect(Unit) { onDispose { field = Rect.Zero } }
                         }
                     }
-                    }
-                    UnicodeKeyboardBar(
-                        onPasteToTv = actions.pasteClipboard,
-                        modifier = Modifier.padding(bottom = 8.dp)
-                    )
-                    Spacer(Modifier.height(if (typing) rowGap else 16.dp))
-                    Keyboard(
-                        live, actions.type, actions.press, hint = !tight && !typing,
-                        modifier = Modifier.onGloballyPositioned { field = it.boundsInWindow() },
-                    )
-                } }
-                // Under the keys, out of a thumb's way.
+                }
                 if (!typing) {
                     Spacer(Modifier.height(if (tight) 8.dp else 16.dp))
                     CompositionLocalProvider(LocalKeyHaptics provides state.keyHaptics) {
-                        ButtonsRow(RemoteButtons.shown(state.device.dock, SharedLists.state.collectAsState().value.streaming, cap), state.device.apps, live, actions, onEdit = { editing = true })
+                        ButtonsRow(RemoteButtons.shown(state.device.dock, services, cap), state.device.apps, live, actions, appsKey = streamingApps.isNotEmpty(), onEdit = { editing = true }, onApps = { picking = true })
                     }
                 }
             }
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
         }
     }
+
     if (embedded) {
-        sheetContent()
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            content()
+        }
     } else {
         ModalBottomSheet(
             onDismissRequest = actions.back,
-            containerColor = CleanBotPalette.DesertSand,
-            sheetState = @Suppress("DEPRECATION") rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         ) {
-            sheetContent()
+            content()
         }
     }
 }
 
 /**
- * The ⋮ sheet's header: the TV, and a second line for its state, a screen that's off or a restart.
+ * The Remote header: the TV, and a second line for its state, a screen that's off or a restart.
  * [menu] sits at its end, centred on the name and its line.
  */
 @Composable
@@ -440,8 +482,16 @@ private fun RemoteHeader(state: UiState, device: Device, restart: Restart?, scre
                 }
             }
         }
-        // Out by the button's own padding, so the glyph's edge lines up with the keys and buttons below.
-        Box(Modifier.offset(x = 12.dp)) { menu() }
+        Box(Modifier.offset(x = 8.dp)) { menu() }
+    }
+}
+
+/** Why mute and volume are gray: the box's volume is fixed over HDMI. Plain text, so TalkBack reads it after the keys. */
+@Composable
+private fun VolumeFixedLine() {
+    Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Outlined.Info, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(stringResource(R.string.remote_volume_fixed), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -460,12 +510,16 @@ private fun StateLine(what: String, then: String) {
     )
 }
 
-/** The four arrows around a big OK, shaped like the remote in the user's other hand; [size] across. */
+/** The four arrows around a big Signal Yellow OK, shaped like a classic remote; [size] across. */
 @Composable
 private fun DPad(enabled: Boolean, press: suspend (RemoteKey) -> Boolean, size: Dp = DPAD_MAX) {
-    // Every part keeps its share of the full-size pad, so a smaller pad is the same pad, scaled.
     val scale = size / DPAD_MAX
-    Surface(Modifier.size(size), shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+    Surface(
+        Modifier.size(size),
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(1.dp, CleanBotPalette.SandBorder.copy(alpha = 0.5f)),
+    ) {
         Box {
             val arrow = Modifier.size(80.dp * scale)
             val glyph = Modifier.size(40.dp * scale)
@@ -483,7 +537,7 @@ private fun DPad(enabled: Boolean, press: suspend (RemoteKey) -> Boolean, size: 
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, glyph, tint = tint)
             }
             KeySurface(
-                RemoteKey.OK, stringResource(R.string.remote_ok), enabled, press, CircleShape, CleanBotPalette.SignalYellow,
+                RemoteKey.OK, stringResource(R.string.remote_ok), enabled, press, CircleShape, MaterialTheme.colorScheme.primaryContainer,
                 Modifier.size(112.dp * scale).align(Alignment.Center),
             ) {}
         }
@@ -555,19 +609,26 @@ private fun KeySurface(
     }
 }
 
-/** [hint] off on a screen too short for it; an error still shows. */
+/**
+ * The text box the keyboard key opens: focused at once, so the phone's keyboard comes up under it.
+ * [onClose] once it loses focus, a tap outside.
+ */
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
 private fun Keyboard(
     enabled: Boolean,
     type: (String) -> UiText?,
     press: suspend (RemoteKey) -> Boolean,
-    hint: Boolean = true,
+    hint: Boolean,
+    onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var text by rememberSaveable { mutableStateOf("") }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     val context = LocalContext.current
+    val focus = remember { FocusRequester() }
+    var focused by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { focus.requestFocus() }
     fun send() {
         error = type(text)?.resolve(context)
         if (error == null) text = ""
@@ -577,15 +638,13 @@ private fun Keyboard(
         onValueChange = { text = it; error = null },
         enabled = enabled,
         label = { Text(stringResource(R.string.remote_type_label)) },
-        supportingText = if (error != null || hint) ({ Text(error ?: Copy.TYPE_HINT.resolve()) }) else null,
+        supportingText = if (error != null || (hint && text.isEmpty())) ({ Text(error ?: Copy.TYPE_HINT.resolve()) }) else null,
         isError = error != null,
         singleLine = true,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
         keyboardActions = KeyboardActions(onSend = { send() }),
         trailingIcon = {
             Row {
-                // A key, not a button: holding it repeats like the D-pad. It deletes on the TV only;
-                // the field above is the unsent draft, which the phone's keyboard edits.
                 KeySurface(
                     RemoteKey.DEL, Copy.BACKSPACE.resolve(), enabled, press,
                     CircleShape, Color.Transparent, Modifier.size(48.dp),
@@ -595,8 +654,221 @@ private fun Keyboard(
                 }
             }
         },
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().focusRequester(focus).onFocusChanged {
+            if (it.isFocused) focused = true else if (focused) onClose()
+        },
     )
+}
+
+/** TalkBack, or any service that explores by touch, is on; follows it being turned on or off. */
+@Composable
+private fun talkBackOn(): Boolean {
+    val manager = LocalContext.current.getSystemService(AccessibilityManager::class.java) ?: return false
+    var on by remember { mutableStateOf(manager.isTouchExplorationEnabled) }
+    DisposableEffect(manager) {
+        val listener = AccessibilityManager.TouchExplorationStateChangeListener { on = it }
+        manager.addTouchExplorationStateChangeListener(listener)
+        onDispose { manager.removeTouchExplorationStateChangeListener(listener) }
+    }
+    return on
+}
+
+/** Opens the text box, and with it the phone's keyboard. Not a [RemoteKey]: it sends nothing to the TV. */
+@Composable
+private fun KeyboardKey(enabled: Boolean, size: Dp = 64.dp, onClick: () -> Unit) {
+    val haptic = LocalHapticFeedback.current
+    val haptics = LocalKeyHaptics.current
+    Surface(
+        onClick = { if (haptics) haptic.performHapticFeedback(HapticFeedbackType.VirtualKey); onClick() },
+        enabled = enabled,
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        modifier = Modifier.size(size),
+    ) {
+        Box(contentAlignment = Alignment.Center) { Icon(RemoteIcons.Keyboard, stringResource(R.string.remote_type_label)) }
+    }
+}
+
+/**
+ * A touchpad swipe's arrow: one press, then repeats while [held], but only once the finger has been
+ * still for [REPEAT_AFTER_MS]. A slow swipe still moving past the threshold sends just the one.
+ */
+internal suspend fun repeatWhileStill(
+    key: RemoteKey,
+    held: () -> Boolean,
+    stillFor: () -> Long,
+    press: suspend (RemoteKey) -> Boolean,
+) {
+    if (!press(key)) return
+    while (true) {
+        delay(REPEAT_EVERY_MS)
+        if (!held()) return
+        if (stillFor() >= REPEAT_AFTER_MS && !press(key)) return
+    }
+}
+
+/** Swipes past this send an arrow; under the touch slop a lift is a tap, and in between nothing. */
+private val SWIPE = 40.dp
+
+/** The arrow a swipe of [dx], [dy] sends: whichever way it went furthest. */
+internal fun swipeKey(dx: Float, dy: Float): RemoteKey =
+    if (abs(dx) >= abs(dy)) (if (dx > 0) RemoteKey.RIGHT else RemoteKey.LEFT) else (if (dy > 0) RemoteKey.DOWN else RemoteKey.UP)
+
+/**
+ * The touchpad, in the D-pad's place: a swipe sends one arrow and, held, repeats it like a held
+ * D-pad key; a tap sends OK.
+ */
+@Composable
+private fun Touchpad(enabled: Boolean, press: suspend (RemoteKey) -> Boolean, modifier: Modifier = Modifier) {
+    val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
+    val haptics = LocalKeyHaptics.current
+    val c = MaterialTheme.colorScheme
+    Surface(
+        shape = MaterialTheme.shapes.extraLarge,
+        color = c.surfaceContainerHigh,
+        border = BorderStroke(1.dp, CleanBotPalette.SandBorder.copy(alpha = 0.5f)),
+        modifier = modifier.pointerInput(enabled, haptics) {
+            if (!enabled) return@pointerInput
+            val swipe = SWIPE.toPx()
+            awaitEachGesture {
+                val down = awaitFirstDown()
+                down.consume()
+                var key: RemoteKey? = null
+                var held = true
+                var moved = Offset.Zero
+                var tapped = false
+                var anchor = down.position
+                var movedAt = 0L
+                while (true) {
+                    val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                    moved = change.position - down.position
+                    if ((change.position - anchor).getDistance() > viewConfiguration.touchSlop) {
+                        anchor = change.position
+                        movedAt = change.uptimeMillis
+                    }
+                    val up = change.changedToUp()
+                    change.consume()
+                    if (!change.pressed) { tapped = up; break }
+                    if (key == null && moved.getDistance() >= swipe) {
+                        val k = swipeKey(moved.x, moved.y).also { key = it }
+                        if (haptics) haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        scope.launch { repeatWhileStill(k, { held }, stillFor = { SystemClock.uptimeMillis() - movedAt }, press = press) }
+                    }
+                }
+                held = false
+                if (tapped && key == null && moved.getDistance() < viewConfiguration.touchSlop) {
+                    if (haptics) haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                    scope.launch { press(RemoteKey.OK) }
+                }
+            }
+        },
+    ) {
+        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            Icon(RemoteIcons.TouchApp, null, tint = c.onSurfaceVariant)
+            Spacer(Modifier.height(8.dp))
+            Text(stringResource(R.string.remote_touchpad_swipe), style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
+            Text(stringResource(R.string.remote_touchpad_tap), style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
+        }
+    }
+}
+
+/** Pointer counts per dp of drag: a thumb's sweep across the pad crosses about half a 1080p screen. */
+private const val POINTER_SPEED = 3f
+
+/** A two-finger drag this far in dp scrolls one wheel notch. */
+private const val WHEEL_DP = 24f
+
+/**
+ * Moves and clicks not yet sent to the TV. Moves made while the TV is still taking the last one are
+ * added up and go as one, so a slow link never leaves the pointer trailing the finger.
+ */
+private class PointerMoves {
+    private var x = 0f
+    private var y = 0f
+    private var wheel = 0f
+    private var clicks = 0
+    val ready = Channel<Unit>(Channel.CONFLATED)
+
+    fun move(dx: Float, dy: Float) { x += dx; y += dy; ready.trySend(Unit) }
+    fun scroll(notches: Float) { wheel += notches; ready.trySend(Unit) }
+    fun click() { clicks++; ready.trySend(Unit) }
+
+    fun take(): IntArray {
+        val out = intArrayOf(x.toInt(), y.toInt(), wheel.toInt(), clicks)
+        x -= out[0]
+        y -= out[1]
+        wheel -= out[2]
+        clicks = 0
+        return out
+    }
+}
+
+/**
+ * Pointer, in the D-pad's place: the TV draws its own mouse pointer, for a virtual mouse added while
+ * this is on screen and taken away after. Drag moves it, a tap clicks, two fingers scroll.
+ */
+@Composable
+private fun Pointer(enabled: Boolean, hid: (HidDevice?) -> Unit, mouse: suspend (Int, Int, Int, Int) -> Boolean, modifier: Modifier = Modifier) {
+    val haptic = LocalHapticFeedback.current
+    val haptics = LocalKeyHaptics.current
+    val c = MaterialTheme.colorScheme
+    val moves = remember { PointerMoves() }
+    DisposableEffect(enabled) {
+        if (enabled) hid(HidDevice.MOUSE)
+        onDispose { if (enabled) hid(null) }
+    }
+    LaunchedEffect(enabled) {
+        if (!enabled) return@LaunchedEffect
+        while (true) {
+            moves.ready.receive()
+            val (dx, dy, wheel, clicks) = moves.take()
+            if (dx != 0 || dy != 0 || wheel != 0) mouse(dx, dy, 0, wheel)
+            repeat(clicks) { mouse(0, 0, 1, 0); mouse(0, 0, 0, 0) }
+        }
+    }
+    Surface(
+        shape = MaterialTheme.shapes.extraLarge,
+        color = c.surfaceContainerHigh,
+        border = BorderStroke(1.dp, CleanBotPalette.SandBorder.copy(alpha = 0.5f)),
+        modifier = modifier.pointerInput(enabled, haptics) {
+            if (!enabled) return@pointerInput
+            awaitEachGesture {
+                val down = awaitFirstDown()
+                down.consume()
+                var travelled = 0f
+                var fingers = 1
+                while (true) {
+                    val event = awaitPointerEvent()
+                    val pressed = event.changes.filter { it.pressed }
+                    fingers = maxOf(fingers, pressed.size)
+                    if (pressed.size >= 2) {
+                        val dy = pressed.map { it.position.y - it.previousPosition.y }.average().toFloat()
+                        moves.scroll(dy.toDp().value / WHEEL_DP)
+                    } else if (fingers == 1) {
+                        event.changes.firstOrNull { it.id == down.id && it.pressed }?.let {
+                            val d = it.position - it.previousPosition
+                            travelled += d.getDistance()
+                            moves.move(d.x.toDp().value * POINTER_SPEED, d.y.toDp().value * POINTER_SPEED)
+                        }
+                    }
+                    event.changes.forEach { it.consume() }
+                    if (pressed.isEmpty()) break
+                }
+                if (fingers == 1 && travelled < viewConfiguration.touchSlop) {
+                    if (haptics) haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                    moves.click()
+                }
+            }
+        },
+    ) {
+        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            Icon(AccessIcons.Mouse, null, tint = c.onSurfaceVariant)
+            Spacer(Modifier.height(8.dp))
+            Text(stringResource(R.string.remote_pointer_drag), style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
+            Text(stringResource(R.string.remote_pointer_tap), style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
+        }
+    }
 }
 
 @Composable
@@ -615,24 +887,24 @@ fun RebootDialog(onRestart: () -> Unit, onDismiss: () -> Unit) {
 @Composable
 fun RestartingCard(restart: Restart, now: Long) {
     Card(
-        Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ),
     ) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             LoadingIndicator(Modifier.size(48.dp))
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.remote_restarting), style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.remote_restarting), style = MaterialTheme.typography.titleMedium)
                 Text(Copy.restarting((now - restart.since) / 60_000).resolve(), style = MaterialTheme.typography.bodyMedium)
             }
         }
     }
 }
 
-/**
- * A restart from the Remote: waiting for a minute, then late, then, after a Retry's minute,
- * lost. Hide and the first Close leave it waiting in the top bar; the last Close stops waiting.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun RestartDialog(restart: Restart, now: Long, tvName: String, onHide: () -> Unit, onRetry: () -> Unit, onStop: () -> Unit) {
@@ -640,8 +912,7 @@ private fun RestartDialog(restart: Restart, now: Long, tvName: String, onHide: (
     when (restart.phase(now)) {
         Restart.Phase.Waiting -> AlertDialog(
             onDismissRequest = onHide,
-            // Wavy, not the loading indicator: that one is for waits under a few seconds.
-            icon = { CircularWavyProgressIndicator(Modifier.size(48.dp)) },
+            icon = { LoadingIndicator(Modifier.size(24.dp)) },
             title = { Text(Copy.RESTARTING_TITLE.resolve()) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -649,39 +920,29 @@ private fun RestartDialog(restart: Restart, now: Long, tvName: String, onHide: (
                     Text(Copy.waitingFor(tvName, now - restart.since).resolve(), style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
                 }
             },
-            confirmButton = { TextButton(onClick = onHide) { Text(stringResource(R.string.remote_hide)) } },
+            confirmButton = { Button(onClick = onHide) { Text(stringResource(R.string.remote_hide)) } },
         )
         Restart.Phase.Late -> AlertDialog(
             onDismissRequest = onHide,
-            icon = { StatusShape(RemoteIcons.HourglassTop, c.secondaryContainer, c.onSecondaryContainer) },
+            icon = { Icon(RemoteIcons.HourglassTop, contentDescription = null) },
             title = { Text(Copy.RESTART_LATE_TITLE.resolve()) },
             text = { Text(Copy.RESTART_LATE_TEXT.resolve()) },
             confirmButton = { Button(onClick = onRetry) { Text(stringResource(R.string.remote_retry)) } },
-            dismissButton = { TextButton(onClick = onHide) { Text(stringResource(R.string.remote_close)) } },
+            dismissButton = { TextButton(onClick = onHide) { Text(stringResource(R.string.remote_hide)) } },
         )
         Restart.Phase.Lost -> AlertDialog(
             onDismissRequest = onStop,
-            icon = { StatusShape(RemoteIcons.LinkOff, c.errorContainer, c.onErrorContainer) },
+            icon = { Icon(RemoteIcons.LinkOff, contentDescription = null, tint = c.error) },
             title = { Text(Copy.restartLost(tvName).resolve()) },
             text = { Text(Copy.RESTART_LOST_TEXT.resolve()) },
             confirmButton = { Button(onClick = onRetry) { Text(stringResource(R.string.remote_retry)) } },
-            dismissButton = { TextButton(onClick = onStop) { Text(stringResource(R.string.remote_close)) } },
+            dismissButton = { TextButton(onClick = onStop) { Text(stringResource(R.string.remote_stop_waiting)) } },
         )
-    }
-}
-
-/** A filled glyph in the cookie the TV header uses, for a state that needs a look rather than a spinner. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun StatusShape(icon: ImageVector, container: Color, content: Color) {
-    Box(Modifier.size(56.dp).clip(MaterialShapes.Cookie9Sided.toShape()).background(container), contentAlignment = Alignment.Center) {
-        Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(28.dp))
     }
 }
 
 /**
- * The header's ⋮: Screen off (or on again), Restart TV, then Remote buttons. It drops below the ⋮,
- * so the TV's name stays readable. Explains Screen off on the first visit.
+ * The header's ⋮: Screen off (or on again), Restart TV, then Remote buttons.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -712,14 +973,12 @@ private fun HeaderMenu(screenControl: Boolean, off: Boolean, live: Boolean, show
         }
         DropdownMenu(open, onDismissRequest = { open = false }, shape = MaterialTheme.shapes.large) {
             if (screenControl) {
-                // While the picture is off, the item turns it back on.
                 if (off) DropdownMenuItem(
                     text = { Text(Copy.SCREEN_ON.resolve()) },
                     leadingIcon = { Icon(RemoteIcons.Tv, null) },
                     enabled = live,
                     onClick = { open = false; actions.screenOff(false) },
-                )
-                else DropdownMenuItem(
+                ) else DropdownMenuItem(
                     text = { Text(Copy.SCREEN_OFF.resolve()) },
                     leadingIcon = { Icon(RemoteIcons.TvOff, null) },
                     enabled = live,
@@ -742,12 +1001,11 @@ private fun HeaderMenu(screenControl: Boolean, off: Boolean, live: Boolean, show
     }
 }
 
-/** The header's second line while a restart runs, overdue once [late]; a tap brings its dialog back. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun RestartStatus(late: Boolean, onClick: () -> Unit) {
     Row(
-        Modifier.clip(MaterialTheme.shapes.small).clickable(onClickLabel = stringResource(R.string.remote_show_restart), onClick = onClick),
+        Modifier.heightIn(min = 48.dp).clip(MaterialTheme.shapes.small).clickable(onClickLabel = stringResource(R.string.remote_show_restart), onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -761,12 +1019,8 @@ private fun RestartStatus(late: Boolean, onClick: () -> Unit) {
     }
 }
 
-/**
- * The row under the keys: up to [cap] streaming buttons, sharing it equally, or one pill to pick some.
- * A tap opens the service on the TV; holding one opens the picker, as ⋮ › Remote buttons does.
- */
 @Composable
-private fun ButtonsRow(buttons: List<StreamingService>, apps: List<AppInfo>, enabled: Boolean, actions: RemoteActions, onEdit: () -> Unit) {
+private fun ButtonsRow(buttons: List<StreamingService>, apps: List<AppInfo>, enabled: Boolean, actions: RemoteActions, appsKey: Boolean, onEdit: () -> Unit, onApps: () -> Unit) {
     val installed = remember(apps) { apps.mapTo(HashSet()) { it.packageName } }
     Row(Modifier.fillMaxWidth().height(48.dp).alpha(if (enabled) 1f else 0.38f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (buttons.isEmpty()) AddButtons(enabled, onEdit, Modifier.weight(1f))
@@ -775,13 +1029,116 @@ private fun ButtonsRow(buttons: List<StreamingService>, apps: List<AppInfo>, ena
                 ServiceButton(s, enabled, onOpen = { actions.launch(Docked(s.packageOn(installed), s.name)) }, onHold = onEdit, Modifier.weight(1f))
             }
         }
+        if (appsKey) AppsKey(enabled, onApps)
+    }
+}
+
+/** The key at the end of the row: a tonal pill, 40 dp tall in a 48 dp tall target, that lists the streaming apps to open. */
+@Composable
+private fun AppsKey(enabled: Boolean, onClick: () -> Unit) {
+    val haptic = LocalHapticFeedback.current
+    val haptics = LocalKeyHaptics.current
+    Box(Modifier.fillMaxHeight(), contentAlignment = Alignment.Center) {
+        Surface(
+            onClick = { if (haptics) haptic.performHapticFeedback(HapticFeedbackType.VirtualKey); onClick() },
+            enabled = enabled,
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            modifier = Modifier.size(width = 56.dp, height = 40.dp),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.Apps, contentDescription = Copy.OPEN_AN_APP.resolve(), Modifier.size(24.dp))
+            }
+        }
     }
 }
 
 /**
- * One streaming button: its pill, 40 dp tall in a 48 dp tall target. Its name is for TalkBack.
- * The ripple is drawn on the pill, inside its shape, not across the whole target.
+ * Open an app: the TV's streaming apps ([RemoteButtons.streamingApps]), A to Z, with a search box, each
+ * on its brand pill from [services]. A tap opens it on the TV the way a Remote button does, and closes the sheet.
  */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun OpenAppSheet(tv: String, all: List<AppInfo>, services: List<StreamingService>, onOpen: (AppInfo) -> Unit, onDismiss: () -> Unit) {
+    var query by rememberSaveable { mutableStateOf("") }
+    val q = query.trim()
+    val shown = remember(all, q) { all.filter { q.isEmpty() || it.label.contains(q, ignoreCase = true) || it.packageName.contains(q, ignoreCase = true) } }
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(Modifier.padding(horizontal = PageMargin).padding(bottom = 8.dp)) {
+            Text(Copy.OPEN_AN_APP.resolve(), style = MaterialTheme.typography.titleLarge)
+            Text(Copy.openAnAppHint(tv).resolve(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        SheetSearchField(
+            query = query,
+            onQuery = { query = it },
+            placeholder = stringResource(R.string.tabs_search_apps),
+            clear = stringResource(R.string.tabs_clear_search),
+            modifier = Modifier.padding(horizontal = PageMargin, vertical = 8.dp),
+        )
+        LazyColumn(Modifier.padding(bottom = 16.dp)) {
+            if (shown.isEmpty() && q.isNotEmpty()) item {
+                Text(
+                    stringResource(R.string.device_nothing_matches, q),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = PageMargin, vertical = 16.dp),
+                )
+            }
+            items(shown, key = { it.packageName }) { app ->
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(SHEET_ROW)
+                        .clickable(onClickLabel = Copy.OPEN_ON_TV.resolve()) { onOpen(app) }
+                        .padding(horizontal = PageMargin),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    services.firstOrNull { app.packageName in it.packages }
+                        ?.let { ServicePill(it, Modifier.width(SHEET_PILL).height(40.dp)) }
+                        ?: AppIcon(app)
+                    Spacer(Modifier.width(16.dp))
+                    Text(app.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SheetSearchField(
+    query: String,
+    onQuery: (String) -> Unit,
+    placeholder: String,
+    clear: String,
+    modifier: Modifier = Modifier,
+) {
+    val container = MaterialTheme.colorScheme.surfaceContainerHigh
+    val keyboard = LocalSoftwareKeyboardController.current
+    TextField(
+        value = query,
+        onValueChange = onQuery,
+        modifier = modifier.fillMaxWidth(),
+        placeholder = { Text(placeholder) },
+        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+        trailingIcon = if (query.isEmpty()) null else {
+            { IconButton(onClick = { onQuery("") }) { Icon(Icons.Default.Close, contentDescription = clear) } }
+        },
+        singleLine = true,
+        shape = SearchBarDefaults.inputFieldShape,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
+        colors = TextFieldDefaults.colors(
+            focusedContainerColor = container,
+            unfocusedContainerColor = container,
+            disabledContainerColor = container,
+            focusedIndicatorColor = Color.Transparent,
+            unfocusedIndicatorColor = Color.Transparent,
+            disabledIndicatorColor = Color.Transparent,
+        ),
+    )
+}
+
 @Composable
 private fun ServiceButton(s: StreamingService, enabled: Boolean, onOpen: () -> Unit, onHold: () -> Unit, modifier: Modifier = Modifier) {
     val haptic = LocalHapticFeedback.current
@@ -797,7 +1154,7 @@ private fun ServiceButton(s: StreamingService, enabled: Boolean, onOpen: () -> U
                 role = Role.Button,
                 onClickLabel = Copy.OPEN_ON_TV.resolve(),
                 onLongClickLabel = Copy.REMOTE_BUTTONS.resolve(),
-                onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onHold() },
+                onLongClick = { if (haptics) haptic.performHapticFeedback(HapticFeedbackType.LongPress); onHold() },
                 onClick = { if (haptics) haptic.performHapticFeedback(HapticFeedbackType.VirtualKey); onOpen() },
             )
             .semantics { contentDescription = s.name },
@@ -807,7 +1164,6 @@ private fun ServiceButton(s: StreamingService, enabled: Boolean, onOpen: () -> U
     }
 }
 
-/** Nothing picked yet: an outlined pill the size of a button, the way into the picker. */
 @Composable
 private fun AddButtons(enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val c = MaterialTheme.colorScheme
@@ -827,16 +1183,11 @@ private fun AddButtons(enabled: Boolean, onClick: () -> Unit, modifier: Modifier
     }
 }
 
-/**
- * A service's brand pill, the same colour in both themes like a button on a real remote, drawn by
- * [RemoteButtons.look] against the sheet behind it.
- */
 @Composable
 private fun ServicePill(s: StreamingService, modifier: Modifier = Modifier, interactions: InteractionSource? = null) {
     val c = MaterialTheme.colorScheme
     val dark = c.surface.luminance() < 0.5f
     val look = RemoteButtons.look(s, c.surfaceContainerLow.toArgb().toLong() and 0xFFFFFFFF, dark)
-    // The name stands in until the logo is downloaded, or for good when it can't be.
     val logo = produceState<ImageBitmap?>(null, s.logo) {
         value = SharedLists.logo(s.logo)?.let(Png::decode)?.asImageBitmap()
     }.value
@@ -850,7 +1201,6 @@ private fun ServicePill(s: StreamingService, modifier: Modifier = Modifier, inte
         contentAlignment = Alignment.Center,
     ) {
         if (logo != null) {
-            // Drawn at four times its size in dp.
             Image(
                 logo, contentDescription = null,
                 modifier = Modifier.size((logo.width / 4f).dp, (logo.height / 4f).dp),
@@ -862,10 +1212,6 @@ private fun ServicePill(s: StreamingService, modifier: Modifier = Modifier, inte
     }
 }
 
-/**
- * Which services get a button, and in what order: ticked ones first, dragged by their handle to
- * reorder, then the rest by group. Past [cap] the others wait for one to be unticked.
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ButtonsSheet(dock: List<Docked>, apps: List<AppInfo>, cap: Int, setDock: (List<Docked>) -> Unit, onDismiss: () -> Unit) {
@@ -873,14 +1219,12 @@ private fun ButtonsSheet(dock: List<Docked>, apps: List<AppInfo>, cap: Int, setD
     val ticked = dock.mapNotNull { RemoteButtons.serviceOf(it, services) }.distinct()
     val rest = RemoteButtons.choices(services, apps) - ticked.toSet()
     val toggle = { s: StreamingService -> setDock(RemoteButtons.toggle(dock, s, services, cap, apps)) }
-    // One entry per ticked service, in the same order, so a ticked row's index moves its entry.
     val mine = dock.filter { RemoteButtons.serviceOf(it, services) != null }.distinctBy { RemoteButtons.serviceOf(it, services) }
-    // The ticked row being dragged, and how far.
     var lifted by remember { mutableStateOf<String?>(null) }
     var dragY by remember { mutableFloatStateOf(0f) }
     val rowPx = with(LocalDensity.current) { SHEET_ROW.toPx() }
     ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.padding(horizontal = 32.dp).padding(bottom = 8.dp)) {
+        Column(Modifier.padding(horizontal = PageMargin).padding(bottom = 8.dp)) {
             Text(Copy.REMOTE_BUTTONS.resolve(), style = MaterialTheme.typography.titleLarge)
             Text(Copy.buttonsHint(cap).resolve(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -922,9 +1266,9 @@ private fun ButtonsSheet(dock: List<Docked>, apps: List<AppInfo>, cap: Int, setD
                 if (i == 0 || rest[i - 1].group != s.group) {
                     Text(
                         s.group,
-                        style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.padding(horizontal = PageMargin).padding(top = 16.dp, bottom = 8.dp),
+                        style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(start = 32.dp, end = 32.dp, top = 16.dp, bottom = 4.dp),
                     )
                 }
                 key(s.name) { ServiceRow(s, checked = false, enabled = ticked.size < cap, onToggle = { toggle(s) }) }
@@ -934,8 +1278,8 @@ private fun ButtonsSheet(dock: List<Docked>, apps: List<AppInfo>, cap: Int, setD
 }
 
 private val SHEET_ROW = 56.dp
+private val SHEET_PILL = 96.dp
 
-/** A row of the picker: its tick, its pill and its name, and [trailing] for a ticked one's drag handle. */
 @Composable
 private fun ServiceRow(
     s: StreamingService,
@@ -951,18 +1295,18 @@ private fun ServiceRow(
             .height(SHEET_ROW)
             .toggleable(checked, enabled = enabled, role = Role.Checkbox, onValueChange = { onToggle() })
             .alpha(if (enabled) 1f else 0.38f)
-            .padding(start = 20.dp, end = 20.dp),
+            .padding(horizontal = PageMargin - 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Checkbox(checked, onCheckedChange = null, enabled = enabled, modifier = Modifier.size(48.dp))
-        ServicePill(s, Modifier.width(80.dp).height(40.dp))
+        ServicePill(s, Modifier.width(SHEET_PILL).height(40.dp))
         Spacer(Modifier.width(16.dp))
         Text(s.name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         trailing()
     }
 }
 
-private object RemoteIcons {
+internal object RemoteIcons {
     // Absolute commands only: Compose's path parser misplaces a relative move after a close.
     val TvOff = icon(
         "TvOff",
@@ -1013,6 +1357,9 @@ private object RemoteIcons {
             "L19.73 21L21 19.73L12 10.73L4.27 3Z M12 4L9.91 6.09L12 8.18L12 4Z",
     )
     val DragHandle = icon("DragHandle", "M20 9L4 9L4 11L20 11L20 9Z M4 15L20 15L20 13L4 13L4 15Z")
+    val Keyboard = icon("Keyboard", "M20 5L4 5C2.9 5 2.01 5.9 2.01 7L2 17C2 18.1 2.9 19 4 19L20 19C21.1 19 22 18.1 22 17L22 7C22 5.9 21.1 5 20 5ZM11 8L13 8L13 10L11 10L11 8ZM11 11L13 11L13 13L11 13L11 11ZM8 8L10 8L10 10L8 10L8 8ZM8 11L10 11L10 13L8 13L8 11ZM7 13L5 13L5 11L7 11L7 13ZM7 10L5 10L5 8L7 8L7 10ZM16 17L8 17L8 15L16 15L16 17ZM16 13L14 13L14 11L16 11L16 13ZM16 10L14 10L14 8L16 8L16 10ZM19 13L17 13L17 11L19 11L19 13ZM19 10L17 10L17 8L19 8L19 10Z")
+    val Gamepad = icon("Gamepad", "M15 7.5L15 2L9 2L9 7.5L12 10.5L15 7.5ZM7.5 9L2 9L2 15L7.5 15L10.5 12L7.5 9ZM9 16.5L9 22L15 22L15 16.5L12 13.5L9 16.5ZM16.5 9L13.5 12L16.5 15L22 15L22 9L16.5 9Z")
+    val TouchApp = icon("TouchApp", "M9 11.24L9 7.5C9 6.12 10.12 5 11.5 5C12.88 5 14 6.12 14 7.5L14 11.24C15.21 10.43 16 9.06 16 7.5C16 5.01 13.99 3 11.5 3C9.01 3 7 5.01 7 7.5C7 9.06 7.79 10.43 9 11.24ZM18.84 15.87L14.3 13.61C14.13 13.54 13.95 13.5 13.76 13.5L13 13.5L13 7.5C13 6.67 12.33 6 11.5 6C10.67 6 10 6.67 10 7.5L10 18.24L6.57 17.52C6.49 17.51 6.42 17.49 6.33 17.49C6.02 17.49 5.74 17.62 5.54 17.82L4.75 18.62L9.69 23.56C9.96 23.83 10.34 24 10.75 24L17.54 24C18.29 24 18.87 23.45 18.98 22.72L19.73 17.45C19.74 17.38 19.75 17.31 19.75 17.25C19.75 16.63 19.37 16.09 18.84 15.87Z")
 
     private fun icon(name: String, path: String) = ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f)
         .addPath(PathParser().parsePathString(path).toNodes(), pathFillType = PathFillType.NonZero, fill = SolidColor(Color.Black))

@@ -2,6 +2,8 @@
 
 package com.gerstudio.cleanbot.ui.components
 
+import com.gerstudio.cleanbot.BuildConfig
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -104,7 +106,7 @@ fun CleanBotTitleBar(
                                 .padding(horizontal = 5.dp, vertical = 1.dp),
                         ) {
                             Text(
-                                text = "v1.4.2",
+                                text = "v${BuildConfig.VERSION_NAME}",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = CleanBotPalette.OliveDrabDeep,

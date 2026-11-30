@@ -12,6 +12,15 @@ until this file has a section for its version.
 
 ## Unreleased
 
+## 1.5.0 — 2026-11-30
+
+- **New:** Touchpad, virtual UHID mouse pointer, and landscape game controller remote modes. [#319](../../pull/319)
+- **New:** Searchable installed streaming apps sheet and non-Latin clipboard typing on TV. [#320](../../pull/320)
+- **New:** Onyx, Orba, and Minimal TV theme presets with CleanYourTV v3.6 switches. [#321](../../pull/321)
+- **Improved:** Non-scrolling TV remote layout with HDMI fixed-volume check and single-jump volume. [#322](../../pull/322)
+- **Improved:** Dynamic version badge in the top bar and app settings. [#323](../../pull/323)
+- **Fixed:** Paywall settings card removed and top-bar settings button opens settings. [#324](../../pull/324)
+
 ## 1.4.3 — 2026-11-18
 
 - **Improved:** Edge-to-edge drawing and adaptive multi-pane layout on wide screens. [#316](../../pull/316)

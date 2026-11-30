@@ -25,6 +25,49 @@ enum class RemoteKey(val code: Int, val repeats: Boolean = false) {
     DEL(67, repeats = true),
 }
 
+/** A virtual device the key helper can add to the TV through `/dev/uhid`. */
+enum class HidDevice { MOUSE, GAMEPAD }
+
+/**
+ * The game controller's buttons: [bit] in the virtual gamepad's report, and [code], the key a TV
+ * without one gets instead.
+ */
+enum class GamepadButton(val bit: Int, val code: Int) {
+    A(0, 96),
+    B(1, 97),
+    X(3, 99),
+    Y(4, 100),
+    SELECT(10, 109),
+    START(11, 108),
+}
+
+/**
+ * The virtual gamepad's state: [buttons] held as [GamepadButton.bit]s, the D-pad [hat] (0 to 7
+ * clockwise from up, [HAT_CENTRE] when none is held) and the stick, [x] and [y] from -127 to 127.
+ */
+data class GamepadReport(val buttons: Int = 0, val hat: Int = HAT_CENTRE, val x: Int = 0, val y: Int = 0) {
+    companion object {
+        const val HAT_CENTRE = 8
+
+        /** The hat for the D-pad arrows held; opposite arrows cancel out. */
+        fun hat(up: Boolean, down: Boolean, left: Boolean, right: Boolean): Int {
+            val v = (if (down) 1 else 0) - (if (up) 1 else 0)
+            val h = (if (right) 1 else 0) - (if (left) 1 else 0)
+            return when (v to h) {
+                -1 to 0 -> 0
+                -1 to 1 -> 1
+                0 to 1 -> 2
+                1 to 1 -> 3
+                1 to 0 -> 4
+                1 to -1 -> 5
+                0 to -1 -> 6
+                -1 to -1 -> 7
+                else -> HAT_CENTRE
+            }
+        }
+    }
+}
+
 class Remote(private val session: AdbSession, private val keys: KeyHelper? = null) {
 
     /**
@@ -37,8 +80,23 @@ class Remote(private val session: AdbSession, private val keys: KeyHelper? = nul
     /** [press] [times] over, stopping at the first key the TV didn't take. */
     suspend fun press(key: RemoteKey, times: Int): Boolean = (1..times).all { press(key) }
 
+    /**
+     * One volume tap of [steps]: a single jump through [keys], so the TV's bar moves once, or one
+     * key where the volume is held at full (see [KeyHelper.volume]); [steps] key presses, as
+     * [press], when the helper isn't running or can't reach the volume.
+     */
+    suspend fun volume(key: RemoteKey, steps: Int): Boolean {
+        require(key == RemoteKey.VOLUME_UP || key == RemoteKey.VOLUME_DOWN)
+        if (keys?.volume(if (key == RemoteKey.VOLUME_UP) steps else -steps) == true) return true
+        return press(key, steps)
+    }
+
     /** The top of the TV's media volume, from `dumpsys audio`; null when it doesn't say. */
     suspend fun volumeMax(): Int? = musicMax(session.shell("dumpsys audio 2>/dev/null | grep -A12 '^- STREAM_MUSIC:'").output)
+
+    /** Media plays through a fixed-volume output, so the volume keys can't reach the TV: see [musicFixed]. */
+    suspend fun volumeFixed(): Boolean =
+        musicFixed(session.shell("dumpsys audio 2>/dev/null | grep -e mFixedVolumeDevices -e '^- STREAM_MUSIC:' -A12").output)
 
     /**
      * Home that opens [launcher], the activity Android resolves Home to (see [Actions.currentHome]).
@@ -62,35 +120,37 @@ class Remote(private val session: AdbSession, private val keys: KeyHelper? = nul
         return r.exitCode == 0 && !r.output.contains("Error")
     }
 
-    /** Types [text] into whatever box has focus on the TV, through [keys] like [press]. Check [typeable] first. */
-    suspend fun type(text: String): Boolean = keys?.type(text) ?: (session.shell(typeCommand(text)).exitCode == 0)
-
-    suspend fun mouse(action: Int, x: Float, y: Float): Boolean =
-        keys?.mouse(action, x, y) ?: (session.shell("input tap $x $y").exitCode == 0)
-
-    suspend fun mouse(x: Float, y: Float, action: Int = 2): Boolean =
-        mouse(action, x, y)
-
-    suspend fun click(x: Float, y: Float): Boolean =
-        mouse(0, x, y) && mouse(1, x, y)
-
-    suspend fun scroll(x: Float, y: Float, scrollVal: Float): Boolean =
-        keys?.scroll(x, y, scrollVal) ?: (session.shell("input swipe $x $y $x ${y + if (scrollVal > 0) -200 else 200} 100").exitCode == 0)
-
-    suspend fun scroll(deltaY: Float): Boolean =
-        scroll(960f, 540f, deltaY)
-
-    suspend fun pasteClipboard(text: String): Boolean {
-        if (keys?.pasteClipboard(text) == true) return true
-        val r = session.shell("cmd clipboard set text ${shellQuote(text)} 2>&1; input keyevent 279")
-        return r.exitCode == 0 && "Unknown command" !in r.output && "Exception" !in r.output
-    }
+    /**
+     * Types [text] into whatever box has focus on the TV, through [keys] like [press]; check [sendable]
+     * first. Only the helper can send what isn't [typeable], so without it that text answers false.
+     */
+    suspend fun type(text: String): Boolean =
+        keys?.type(text) ?: (typeable(text) && session.shell(typeCommand(text)).exitCode == 0)
 
     /**
      * Turns the TV's picture off or back on, leaving the TV awake so the link stays up. Only the
      * key helper can: false when it isn't running or the TV refused. Throws if the link is gone.
      */
     suspend fun screen(on: Boolean): Boolean = keys?.screen(on) ?: false
+
+    /** Whether the TV lets cLeanBot add a virtual mouse or gamepad. False when the key helper isn't running. */
+    suspend fun uhid(): Boolean = keys?.uhid() ?: false
+
+    /** See [KeyHelper.hid]; false when the TV refused or the key helper isn't running. */
+    suspend fun hid(device: HidDevice?): Boolean = keys?.hid(device) ?: false
+
+    /** See [KeyHelper.mouse]. */
+    suspend fun mouse(dx: Int, dy: Int, buttons: Int, wheel: Int): Boolean = keys?.mouse(dx, dy, buttons, wheel) ?: false
+
+    /** See [KeyHelper.gamepad]. */
+    suspend fun gamepad(pad: GamepadReport): Boolean = keys?.gamepad(pad) ?: false
+
+    /**
+     * A gamepad key, pressed ([down]) or let go, for a TV without the virtual gamepad. Without the key
+     * helper, `input gamepad keyevent` taps it on the press and the release sends nothing.
+     */
+    suspend fun gamepadKey(code: Int, down: Boolean): Boolean =
+        keys?.gamepadKey(code, down) ?: (!down || session.shell("input gamepad keyevent $code").exitCode == 0)
 
     /**
      * Restarts the TV. adbd's `reboot:` service works for the shell user on stock builds; where a
@@ -128,6 +188,26 @@ class Remote(private val session: AdbSession, private val keys: KeyHelper? = nul
             return Regex("""^\s*Max:\s*(\d+)""", RegexOption.MULTILINE).find(block)?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it > 0 }
         }
 
+        /**
+         * Music plays through a fixed-volume output: `Devices: hdmi` in the STREAM_MUSIC block, whose
+         * `400 (hdmi)` code is in `mFixedVolumeDevices`. A box on HDMI (a Fire TV stick) keeps its own
+         * volume at full there and ignores the volume keys. Android 11 lists the fixed devices
+         * (`0x1000,0x400`); 10 and older print one bitmask (`0x2c400`), so a device's bits are tested.
+         */
+        fun musicFixed(dump: String): Boolean {
+            val block = dump.substringAfter("- STREAM_MUSIC:", "").ifEmpty { return false }
+            val line = Regex("""mFixedVolumeDevices=(.*)""").find(dump)?.groupValues?.get(1).orEmpty()
+            val fixed = Regex("""0x([0-9a-fA-F]+)""").findAll(line).map { it.groupValues[1].toLong(16) }.toSet()
+            val devices = Regex("""^\s*Devices:\s*(.+)$""", RegexOption.MULTILINE).find(block)?.groupValues?.get(1).orEmpty()
+                .split(Regex("""[\s,]+""")).filter { it.isNotEmpty() }
+            val codes = Regex("""([0-9a-fA-F]+) \(([^)]+)\)""").findAll(block).associate { it.groupValues[2] to it.groupValues[1].toLong(16) }
+            // A list names each device exactly; a lone value is the old bitmask, tested bit by bit.
+            val listed = fixed.size > 1
+            return devices.isNotEmpty() && devices.all { d ->
+                codes[d]?.let { c -> c != 0L && fixed.any { if (listed) it == c else (it and c) == c } } == true
+            }
+        }
+
         /** Volume keys per tap: 1 on a 15-step TV, 3 on 50, 7 on 100. Never under 1. */
         fun volumeKeys(max: Int?): Int = ((max ?: VOLUME_STEPS) / VOLUME_STEPS.toDouble()).roundToInt().coerceAtLeast(1)
 
@@ -140,6 +220,13 @@ class Remote(private val session: AdbSession, private val keys: KeyHelper? = nul
          */
         fun typeable(text: String): Boolean =
             text.isNotEmpty() && text.length <= MAX_TEXT && text.all { it in ' '..'~' } && "%s" !in text
+
+        /**
+         * What the key helper can send: any one line, typed or, past Latin, pasted (see [KeyHelper]).
+         * A line break or other control character would end its line early.
+         */
+        fun sendable(text: String): Boolean =
+            text.isNotEmpty() && text.length <= MAX_TEXT && text.none { it.isISOControl() }
 
         /** `input text` reads `%s` as a space, and the whole thing is single-quoted for the shell. */
         fun typeCommand(text: String): String {

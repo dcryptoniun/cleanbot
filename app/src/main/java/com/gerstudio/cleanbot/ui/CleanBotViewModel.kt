@@ -37,6 +37,8 @@ import androidx.lifecycle.viewModelScope
 import com.gerstudio.cleanbot.R
 import com.gerstudio.cleanbot.adb.AppFacts
 import com.gerstudio.cleanbot.adb.ConnectionRequest
+import com.gerstudio.cleanbot.adb.GamepadReport
+import com.gerstudio.cleanbot.adb.HidDevice
 import com.gerstudio.cleanbot.adb.InstallKind
 import com.gerstudio.cleanbot.adb.StatsProfile
 import com.gerstudio.cleanbot.adb.InstallResult
@@ -73,6 +75,7 @@ import com.gerstudio.cleanbot.data.NotCleanYourTv
 import com.gerstudio.cleanbot.data.PhoneStorage
 import com.gerstudio.cleanbot.data.PickedApp
 import com.gerstudio.cleanbot.data.RemoteButtons
+import com.gerstudio.cleanbot.data.RemotePad
 import com.gerstudio.cleanbot.data.ResetApp
 import com.gerstudio.cleanbot.data.ResetFailure
 import com.gerstudio.cleanbot.data.ResetPart
@@ -333,6 +336,14 @@ data class UiState(
     val screenOff: Set<String> = emptySet(),
     /** The Remote's Screen off button explains itself, the first time only. */
     val screenOffTip: Boolean = false,
+    /** The Remote's mode button explains itself, the first time only. */
+    val modeTip: Boolean = false,
+    /** TVs whose media volume is fixed over HDMI, so mute and volume are grayed out. */
+    val volumeFixed: Set<String> = emptySet(),
+    /** What the Remote shows in the D-pad's place, kept for this phone. */
+    val pad: RemotePad = RemotePad.DPAD,
+    /** Whether each TV allows a virtual mouse and gamepad through `/dev/uhid`, once asked. */
+    val uhid: Map<String, Boolean> = emptyMap(),
     /** Debloat with nothing left on the list explains why it opens Apps, until Don't show again. */
     val debloatGate: Boolean = true,
     /** The Apps tabs whose System section the user folded away. */
@@ -523,6 +534,8 @@ class CleanBotViewModel(
      * Any other key may move the focus out of the box, and so may closing the Remote, so both forget them.
      */
     private val typed = mutableMapOf<String, Int>()
+    /** What the Remote had before opening the Game Controller, so closing returns to it. */
+    private var padBeforeController = RemotePad.DPAD
 
     private var scanJob: Job? = null
     private var wifiWait: Job? = null
@@ -569,7 +582,11 @@ class CleanBotViewModel(
             viewModelScope.launch(Dispatchers.IO) { _state.update { it.copy(checkUpdates = u.enabled, alphaBuild = u.alpha) } }
         }
         keyHaptics?.let { k ->
-            viewModelScope.launch(Dispatchers.IO) { _state.update { it.copy(keyHaptics = k.on, screenOffTip = !k.screenOffTipSeen) } }
+            viewModelScope.launch(Dispatchers.IO) {
+                _state.update {
+                    it.copy(keyHaptics = k.on, screenOffTip = !k.screenOffTipSeen, modeTip = !k.modeTipSeen, pad = k.pad)
+                }
+            }
         }
         gates?.let { g ->
             viewModelScope.launch(Dispatchers.IO) { _state.update { it.copy(debloatGate = DEBLOAT_GATE !in g.folded()) } }
@@ -1981,6 +1998,17 @@ class CleanBotViewModel(
         viewModelScope.launch(Dispatchers.IO) { keyHaptics?.on = on }
     }
 
+    /** What the Remote shows in the D-pad's place, kept for this phone. */
+    fun setPad(pad: RemotePad) {
+        val was = _state.value.pad
+        if (pad == RemotePad.CONTROLLER && was != RemotePad.CONTROLLER) padBeforeController = was
+        _state.update { it.copy(pad = pad) }
+        viewModelScope.launch(Dispatchers.IO) { keyHaptics?.pad = pad }
+    }
+
+    /** The controller's X: back to the pad the Remote had before it, or the D-pad when opened on it. */
+    fun closeController() = setPad(padBeforeController)
+
     /** Disables the ticked suggestions one by one, each recorded in History with its own undo; Debloat shows how far. */
     fun disableSuggested(apps: List<ResetApp>) {
         val id = _state.value.selectedId ?: return
@@ -2169,6 +2197,72 @@ class CleanBotViewModel(
         viewModelScope.launch(Dispatchers.IO) { keyHaptics?.screenOffTipSeen = true }
     }
 
+    fun modeTipSeen() {
+        _state.update { it.copy(modeTip = false) }
+        viewModelScope.launch(Dispatchers.IO) { keyHaptics?.modeTipSeen = true }
+    }
+
+    /** Reads whether the selected TV's volume is fixed over HDMI, for the Remote. */
+    fun checkVolume() {
+        val id = _state.value.selectedId ?: return
+        viewModelScope.launch {
+            val fixed = try {
+                source.volumeFixed(id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                return@launch
+            }
+            _state.update { it.copy(volumeFixed = if (fixed) it.volumeFixed + id else it.volumeFixed - id) }
+        }
+    }
+
+    /** Asks once whether the selected TV allows a virtual mouse and gamepad, for Pointer and stick. */
+    fun checkUhid() {
+        val id = _state.value.selectedId ?: return
+        viewModelScope.launch {
+            val allowed = try {
+                source.uhid(id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                return@launch
+            }
+            _state.update { it.copy(uhid = it.uhid + (id to allowed)) }
+        }
+    }
+
+    /** Adds the virtual mouse or gamepad to the selected TV, or takes it away with null. */
+    fun hid(device: HidDevice?) {
+        val id = _state.value.selectedId ?: return
+        viewModelScope.launch { remoteCall { source.hid(id, device) } }
+    }
+
+    /** Moves the TV's pointer; false when the TV didn't take it. */
+    suspend fun mouse(dx: Int, dy: Int, buttons: Int, wheel: Int): Boolean {
+        val id = _state.value.selectedId ?: return false
+        return remoteCall { source.mouse(id, dx, dy, buttons, wheel) }
+    }
+
+    suspend fun gamepad(pad: GamepadReport): Boolean {
+        val id = _state.value.selectedId ?: return false
+        return remoteCall { source.gamepad(id, pad) }
+    }
+
+    suspend fun gamepadKey(code: Int, down: Boolean): Boolean {
+        val id = _state.value.selectedId ?: return false
+        return remoteCall { source.gamepadKey(id, code, down) }
+    }
+
+    private suspend fun remoteCall(call: suspend () -> Boolean): Boolean = try {
+        call()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        _notice.value = Copy.REMOTE_LOST
+        false
+    }
+
     /**
      * The Remote closed. A picture it turned off stays off without it, and only the Remote can turn
      * it back on, so that happens first.
@@ -2196,14 +2290,18 @@ class CleanBotViewModel(
 
     /** Types on the TV. Returns why it can't, or null once it's on its way. */
     fun type(text: String): UiText? {
-        if (!Remote.typeable(text)) return Copy.cantType(text)
+        if (!Remote.sendable(text)) return Copy.cantType(text)
         val id = _state.value.selectedId ?: return null
         viewModelScope.launch {
             keys.withLock {
                 _notice.value = try {
                     if (source.type(id, text)) {
-                        typed[id] = (typed[id] ?: 0) + text.length
+                        // Backspace takes one character, and an emoji is two chars.
+                        typed[id] = (typed[id] ?: 0) + text.codePointCount(0, text.length)
                         null
+                    } else if (!Remote.typeable(text)) {
+                        // Past Latin needs the key helper, which this TV wouldn't run.
+                        Copy.cantType(text)
                     } else {
                         Copy.TYPE_REFUSED
                     }
@@ -2351,31 +2449,6 @@ class CleanBotViewModel(
     private fun ipKey(ip: String) = ip.split('.').fold(0L) { acc, o -> acc * 256 + (o.toLongOrNull() ?: 0) }
 
     // --- cLeanBot Advanced Features ---
-
-    fun mouse(x: Float, y: Float) {
-        val id = _state.value.selectedId ?: return
-        viewModelScope.launch { runCatching { source.mouse(id, x, y) } }
-    }
-
-    fun click(x: Float, y: Float) {
-        val id = _state.value.selectedId ?: return
-        viewModelScope.launch { runCatching { source.click(id, x, y) } }
-    }
-
-    fun scroll(deltaY: Float) {
-        val id = _state.value.selectedId ?: return
-        viewModelScope.launch { runCatching { source.scroll(id, deltaY) } }
-    }
-
-    fun pasteClipboard(text: String) {
-        val id = _state.value.selectedId ?: return
-        viewModelScope.launch {
-            val ok = runCatching { source.pasteClipboard(id, text) }.getOrDefault(false)
-            if (!ok) {
-                type(text)
-            }
-        }
-    }
 
     fun disablePackage(packageName: String) {
         run(packageName, Action.Disable)

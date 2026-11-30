@@ -13,6 +13,8 @@ import com.gerstudio.cleanbot.adb.ActionResult
 import com.gerstudio.cleanbot.adb.ApkInfo
 import com.gerstudio.cleanbot.adb.BatchedShell
 import com.gerstudio.cleanbot.adb.Files
+import com.gerstudio.cleanbot.adb.GamepadReport
+import com.gerstudio.cleanbot.adb.HidDevice
 import com.gerstudio.cleanbot.adb.HomeOptions
 import com.gerstudio.cleanbot.adb.HomeResult
 import com.gerstudio.cleanbot.adb.InstallResult
@@ -115,6 +117,8 @@ class AdbDeviceSource(context: Context) : DeviceSource {
     private val volumeSteps = ConcurrentHashMap<String, Pair<AdbSession, Int>>()
     /** The remote's key helper on each TV, while the remote is open. */
     private val keyHelpers = ConcurrentHashMap<String, KeyHelper>()
+    /** Per TV, whether this session allows virtual `/dev/uhid` mouse and gamepad devices. */
+    private val uhidAllowed = ConcurrentHashMap<String, Pair<AdbSession, Boolean>>()
     private val helperDex by lazy { appContext.assets.open("label-helper.jar").use { it.readBytes() } }
     private val appNames = AppNames(File(appContext.filesDir, "app-names"))
     private val lists = DeviceLists(File(appContext.filesDir, "lists"), assetOpener = appContext.assets::open)
@@ -242,6 +246,7 @@ class AdbDeviceSource(context: Context) : DeviceSource {
         keyHelpers.remove(deviceId)?.close()
         fireHomes -= deviceId
         volumeSteps -= deviceId
+        uhidAllowed -= deviceId
         links.remove(deviceId)?.disconnect()
         hits.remove(deviceId)
         restoring -= deviceId
@@ -936,7 +941,7 @@ class AdbDeviceSource(context: Context) : DeviceSource {
 
     override suspend fun press(deviceId: String, key: RemoteKey) = busy(deviceId) {
         if (key == RemoteKey.HOME && deviceKind(device(deviceId)) == DeviceKind.FireTv) remote(deviceId).home(fireHome(deviceId))
-        else if (key == RemoteKey.VOLUME_UP || key == RemoteKey.VOLUME_DOWN) remote(deviceId).press(key, volumeKeys(deviceId))
+        else if (key == RemoteKey.VOLUME_UP || key == RemoteKey.VOLUME_DOWN) remote(deviceId).volume(key, volumeKeys(deviceId))
         else remote(deviceId).press(key)
     }
 
@@ -975,21 +980,23 @@ class AdbDeviceSource(context: Context) : DeviceSource {
 
     override fun activeSession(deviceId: String): com.gerstudio.cleanbot.adb.AdbSession? = links[deviceId]?.session
 
-    override suspend fun mouse(deviceId: String, x: Float, y: Float) {
-        busy(deviceId) { remote(deviceId).mouse(x, y) }
+    override suspend fun volumeFixed(deviceId: String) = Remote(session(deviceId)).volumeFixed()
+
+    /** Asked once per session, so reopening the Remote doesn't ask again; a reconnect does. */
+    override suspend fun uhid(deviceId: String): Boolean = busy(deviceId) {
+        val session = session(deviceId)
+        uhidAllowed[deviceId]?.takeIf { it.first === session }?.let { return@busy it.second }
+        remote(deviceId).uhid().also { uhidAllowed[deviceId] = session to it }
     }
 
-    override suspend fun click(deviceId: String, x: Float, y: Float) {
-        busy(deviceId) { remote(deviceId).click(x, y) }
-    }
+    override suspend fun hid(deviceId: String, device: HidDevice?) = busy(deviceId) { remote(deviceId).hid(device) }
 
-    override suspend fun scroll(deviceId: String, deltaY: Float) {
-        busy(deviceId) { remote(deviceId).scroll(deltaY) }
-    }
+    override suspend fun mouse(deviceId: String, dx: Int, dy: Int, buttons: Int, wheel: Int) =
+        busy(deviceId) { remote(deviceId).mouse(dx, dy, buttons, wheel) }
 
-    override suspend fun pasteClipboard(deviceId: String, text: String): Boolean = busy(deviceId) {
-        remote(deviceId).pasteClipboard(text)
-    }
+    override suspend fun gamepad(deviceId: String, pad: GamepadReport) = busy(deviceId) { remote(deviceId).gamepad(pad) }
+
+    override suspend fun gamepadKey(deviceId: String, code: Int, down: Boolean) = busy(deviceId) { remote(deviceId).gamepadKey(code, down) }
 
     override suspend fun rawShell(deviceId: String, command: String): String =
         session(deviceId).shell(command).output

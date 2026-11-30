@@ -22,8 +22,8 @@ android {
         applicationId = "com.gerstudio.cleanbot"
         minSdk = 26
         targetSdk = 37
-        versionCode = 11
-        versionName = "1.4.3"
+        versionCode = 12
+        versionName = "1.5.0"
     }
 
     dependenciesInfo {
@@ -86,6 +86,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     sourceSets.getByName("test").java.directories.add("src/helper/java")

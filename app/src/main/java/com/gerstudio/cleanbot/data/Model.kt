@@ -151,7 +151,10 @@ data class AppInfo(
     val tvHome: Boolean = true,
     /** Off, and the TV turned it off itself rather than the user: Android won't let ADB turn it back on. */
     val disabledByTv: Boolean = false,
-)
+) {
+    /** Whether the TV can start it, as an app or a launcher; a disabled app won't open either way. */
+    val opens: Boolean get() = enabled && (launchable || answersHome || builtInLauncher)
+}
 
 /** Where an install from the Play Store stands, read every few seconds while the TV shows the Store. */
 enum class StoreState { Installed, InStore, Elsewhere }

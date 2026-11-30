@@ -363,7 +363,59 @@ fun CleanBotApp(
     }
 
     LaunchedEffect(adding) { vm.addingTv(adding) }
-    if (state.selected == null || adding) {
+    if (showSupport) {
+        BackHandler { showSupport = false }
+        val tipOptions by vm.tipOptions.collectAsStateWithLifecycle()
+        val purchaseStatus by vm.purchaseStatus.collectAsStateWithLifecycle()
+        com.gerstudio.cleanbot.ui.screens.support.SupportScreen(
+            tipOptions = tipOptions,
+            purchaseStatus = purchaseStatus,
+            onSendTip = vm::launchTipPurchase,
+            onDismissStatus = vm::dismissPurchaseStatus,
+            onBack = { showSupport = false },
+            onOpenSettings = { showSupport = false; settings = true }
+        )
+    } else if (settings) {
+        BackHandler { settings = false }
+        com.gerstudio.cleanbot.ui.screens.settings.CleanBotSettingsScreen(
+            preferences = userPreferences,
+            tvMacAddress = state.device.network?.mac,
+            onSetHapticsEnabled = vm::setHapticsEnabled,
+            onSetLivingRoomAutoDim = vm::setLivingRoomAutoDim,
+            onSetDefaultActionMode = vm::setDefaultActionMode,
+            onSetBackupApkBeforeUninstall = vm::setBackupApkBeforeUninstall,
+            onSetKeepDataOnUninstall = vm::setKeepDataOnUninstall,
+            onWakeOnLan = vm::wakeOnLan,
+            onExportPreset = { exportPresetFile.launch("cleanbot-preset.json") },
+            onImportPreset = { importPresetFile.launch(arrayOf("application/json", "*/*")) },
+            onResetTv = {
+                if (state.selected != null) {
+                    settings = false
+                    vm.openReset()
+                    resetting = true
+                }
+            },
+            onOpenTvTools = if (state.selected != null) ({ settings = false; destination = AppDestination.Tools; showTvTools = true }) else null,
+            onOpenSupport = { settings = false; showSupport = true },
+            onRateApp = { currentActivity?.let { vm.requestInAppReview(it, force = true) } },
+            onCheckForUpdate = {
+                currentActivity?.let { act ->
+                    vm.checkForGooglePlayUpdate(
+                        onAvailable = { info -> vm.startGooglePlayUpdate(act, info) },
+                        onNotAvailable = {
+                            scope.launch {
+                                snackbar.showSnackbar(
+                                    message = "cLeanTV is already up to date.",
+                                    duration = SnackbarDuration.Short,
+                                )
+                            }
+                        }
+                    )
+                }
+            },
+            onBack = { settings = false },
+        )
+    } else if (state.selected == null || adding) {
         BackHandler(enabled = adding) { adding = false }
         ScanScreen(
             scan = state.scan,
@@ -445,52 +497,6 @@ fun CleanBotApp(
         BackHandler { whatsNew = false }
         LaunchedEffect(state.available) { vm.loadNewer() }
         WhatsNewScreen(rememberChangelog(), back = { whatsNew = false }, available = state.available, newer = state.newer, onUpdate = vm::reopenUpdate)
-    } else if (showSupport) {
-        BackHandler { showSupport = false }
-        val tipOptions by vm.tipOptions.collectAsStateWithLifecycle()
-        val purchaseStatus by vm.purchaseStatus.collectAsStateWithLifecycle()
-        com.gerstudio.cleanbot.ui.screens.support.SupportScreen(
-            tipOptions = tipOptions,
-            purchaseStatus = purchaseStatus,
-            onSendTip = vm::launchTipPurchase,
-            onDismissStatus = vm::dismissPurchaseStatus,
-            onBack = { showSupport = false },
-            onOpenSettings = { settings = true }
-        )
-    } else if (settings) {
-        BackHandler { settings = false }
-        com.gerstudio.cleanbot.ui.screens.settings.CleanBotSettingsScreen(
-            preferences = userPreferences,
-            tvMacAddress = state.device.network?.mac,
-            onSetHapticsEnabled = vm::setHapticsEnabled,
-            onSetLivingRoomAutoDim = vm::setLivingRoomAutoDim,
-            onSetDefaultActionMode = vm::setDefaultActionMode,
-            onSetBackupApkBeforeUninstall = vm::setBackupApkBeforeUninstall,
-            onSetKeepDataOnUninstall = vm::setKeepDataOnUninstall,
-            onWakeOnLan = vm::wakeOnLan,
-            onExportPreset = { exportPresetFile.launch("cleanbot-preset.json") },
-            onImportPreset = { importPresetFile.launch(arrayOf("application/json", "*/*")) },
-            onResetTv = { settings = false; vm.openReset(); resetting = true },
-            onOpenTvTools = { settings = false; destination = AppDestination.Tools; showTvTools = true },
-            onOpenSupport = { settings = false; showSupport = true },
-            onRateApp = { currentActivity?.let { vm.requestInAppReview(it, force = true) } },
-            onCheckForUpdate = {
-                currentActivity?.let { act ->
-                    vm.checkForGooglePlayUpdate(
-                        onAvailable = { info -> vm.startGooglePlayUpdate(act, info) },
-                        onNotAvailable = {
-                            scope.launch {
-                                snackbar.showSnackbar(
-                                    message = "cLeanTV is already up to date.",
-                                    duration = SnackbarDuration.Short,
-                                )
-                            }
-                        }
-                    )
-                }
-            },
-            onBack = { settings = false },
-        )
     } else if (state.device.launcher != null) {
         BackHandler { vm.closeLauncherFlow() }
         LauncherScreen(
@@ -603,10 +609,15 @@ fun CleanBotApp(
                             setDock = vm::setDock,
                             screenOff = vm::setScreenOff,
                             screenOffTipSeen = vm::screenOffTipSeen,
+                            modeTipSeen = vm::modeTipSeen,
+                            checkVolume = vm::checkVolume,
+                            pad = vm::setPad,
+                            closeController = vm::closeController,
+                            checkUhid = vm::checkUhid,
+                            hid = vm::hid,
                             mouse = vm::mouse,
-                            click = vm::click,
-                            scroll = vm::scroll,
-                            pasteClipboard = vm::pasteClipboard,
+                            gamepad = vm::gamepad,
+                            gamepadKey = vm::gamepadKey,
                         ),
                     )
                 }

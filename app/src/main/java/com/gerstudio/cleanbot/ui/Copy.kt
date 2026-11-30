@@ -591,12 +591,14 @@ object Copy {
     val SCREEN_ON_REFUSED = UiText(R.string.copy_screen_on_refused)
 
     fun cantType(text: String): UiText {
+        val control = text.firstOrNull { it.isISOControl() }
         val odd = text.firstOrNull { it !in ' '..'~' }
         return when {
             text.isEmpty() -> UiText(R.string.copy_cant_type_empty)
             text.length > com.gerstudio.cleanbot.adb.Remote.MAX_TEXT ->
                 UiText.plural(R.plurals.copy_cant_type_too_long, com.gerstudio.cleanbot.adb.Remote.MAX_TEXT)
-            odd == '\n' || odd == '\t' -> UiText(R.string.copy_cant_type_one_line)
+            control == '\n' || control == '\t' -> UiText(R.string.copy_cant_type_one_line)
+            control != null -> UiText(R.string.copy_cant_type_odd, control.toString())
             odd != null -> UiText(R.string.copy_cant_type_odd, odd.toString())
             else -> UiText(R.string.copy_cant_type_percent_s)
         }
@@ -624,7 +626,9 @@ object Copy {
 
     val REMOTE_BUTTONS = UiText(R.string.copy_remote_buttons)
     val MORE = UiText(R.string.copy_more)
+    val OPEN_AN_APP = UiText(R.string.copy_open_an_app)
 
+    fun openAnAppHint(tv: String) = UiText(R.string.copy_open_an_app_hint, tv)
     fun buttonsHint(cap: Int) = UiText(R.string.copy_buttons_hint, cap)
     fun notOnTv(name: String) = UiText(R.string.copy_not_on_tv, name)
     fun cantOpen(label: String) = UiText(R.string.copy_cant_open, label)

@@ -5,6 +5,8 @@ package com.gerstudio.cleanbot.data
 import com.gerstudio.cleanbot.adb.StatsProfile
 import com.gerstudio.cleanbot.adb.ApkInfo
 import com.gerstudio.cleanbot.adb.ConnectionRequest
+import com.gerstudio.cleanbot.adb.GamepadReport
+import com.gerstudio.cleanbot.adb.HidDevice
 import com.gerstudio.cleanbot.adb.InstallResult
 import com.gerstudio.cleanbot.adb.InstalledVersion
 import com.gerstudio.cleanbot.adb.Peripheral
@@ -164,16 +166,30 @@ interface DeviceSource {
     /** The remote screen closed: stop anything [press] left running on the TVs. */
     fun closeRemote() {}
 
+    /** Media volume is fixed over HDMI on this TV, so the volume keys have no effect. */
+    suspend fun volumeFixed(deviceId: String): Boolean = false
+
+    /** Whether the TV lets cLeanBot add a virtual mouse or gamepad (`/dev/uhid`). */
+    suspend fun uhid(deviceId: String): Boolean = false
+
+    /** Adds [device] to the TV through `/dev/uhid`, or takes it away when null. */
+    suspend fun hid(deviceId: String, device: HidDevice?): Boolean = false
+
+    /** Moves the virtual mouse by [dx], [dy] with [buttons] held and [wheel] notches. */
+    suspend fun mouse(deviceId: String, dx: Int, dy: Int, buttons: Int, wheel: Int): Boolean = false
+
+    /** Sets the virtual gamepad to [pad]. */
+    suspend fun gamepad(deviceId: String, pad: GamepadReport): Boolean = false
+
+    /** Presses ([down]) or lets go of gamepad key [code], injected when `/dev/uhid` isn't used. */
+    suspend fun gamepadKey(deviceId: String, code: Int, down: Boolean): Boolean = false
+
     /** Active AdbSession for direct engine operations (debloat, file manager, backup). */
     fun activeSession(deviceId: String): com.gerstudio.cleanbot.adb.AdbSession? = null
 
-    suspend fun mouse(deviceId: String, x: Float, y: Float) {}
-    suspend fun click(deviceId: String, x: Float, y: Float) {}
-    suspend fun scroll(deviceId: String, deltaY: Float) {}
-    suspend fun pasteClipboard(deviceId: String, text: String): Boolean = false
     suspend fun rawShell(deviceId: String, command: String): String = ""
 
-    /** Types into the focused box on the TV. The caller checks [com.gerstudio.cleanbot.adb.Remote.typeable] first. */
+    /** Types into the focused box on the TV. The caller checks [com.gerstudio.cleanbot.adb.Remote.sendable] first. */
     suspend fun type(deviceId: String, text: String): Boolean
 
     /**
